@@ -155,6 +155,51 @@
     font-size:14px; font-weight:500; padding:8px 14px; border-radius:980px;
   }
 
+  /* 3D skills globe */
+  .globe-card{margin-bottom:14px; padding:8px 10px 16px; overflow:hidden}
+  .globe-stage{
+    position:relative; height:clamp(320px,86vw,440px);
+    touch-action:pan-y; cursor:grab; overflow:hidden;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+    background:radial-gradient(circle at 50% 46%, rgba(0,113,227,.07), rgba(0,113,227,0) 62%);
+  }
+  html[data-theme="dark"] .globe-stage{
+    background:radial-gradient(circle at 50% 46%, rgba(41,151,255,.12), rgba(41,151,255,0) 62%);
+  }
+  .globe-stage:active{cursor:grabbing}
+  .globe-ring{
+    position:absolute; left:50%; top:50%; height:74%; aspect-ratio:1/1;
+    border:1px solid var(--softline); border-radius:50%; pointer-events:none;
+    transform:translate(-50%,-50%);
+  }
+  .globe-ring.ring-eq{transform:translate(-50%,-50%) rotateX(76deg)}
+  .globe-ring.ring-mer{transform:translate(-50%,-50%) rotateY(76deg)}
+  .globe-skill{
+    position:absolute; left:0; top:0; white-space:nowrap;
+    background:var(--bg); border:1px solid var(--chipborder); color:var(--ink);
+    font-size:14px; font-weight:600; letter-spacing:-.01em;
+    padding:7px 14px; border-radius:980px;
+    box-shadow:0 2px 10px rgba(0,0,0,.06);
+    transition:background-color .3s ease, color .3s ease, border-color .3s ease;
+    will-change:transform,opacity;
+  }
+  .globe-skill.front{background:var(--tagbg); border-color:transparent; color:var(--blue)}
+  .globe-skill.on{background:var(--blue); border-color:var(--blue); color:#fff}
+  .globe-skill:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+  @media (max-width:560px){
+    .globe-skill{font-size:13px; padding:6px 11px}
+    .globe-card{padding:4px 6px 14px}
+  }
+  .globe-detail{
+    margin:0 12px; min-height:48px; text-align:center;
+    color:var(--sub); font-size:15px; line-height:1.5;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .globe-detail b{color:var(--ink); font-weight:700}
+  .globe-detail .swap{animation:globeSwap .35s ease}
+  @keyframes globeSwap{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
+  @media (prefers-reduced-motion:reduce){ .globe-detail .swap{animation:none} }
+
   /* Experience */
   .exp{display:flex; flex-direction:column; gap:14px}
   .exp-card{display:grid; grid-template-columns:190px 1fr; gap:10px 32px}
@@ -835,6 +880,14 @@
   <section class="section" id="skills">
     <h2 class="reveal" data-i18n="skills_h">Skills</h2>
     <p class="sub reveal" data-i18n="skills_sub">The tools I reach for — in CRM, in code, and on mobile.</p>
+    <div class="card globe-card reveal">
+      <div class="globe-stage" id="globeStage" role="group" aria-label="Interactive 3D skills globe. Drag to spin it, tap a skill to see where Manish uses it.">
+        <div class="globe-ring" aria-hidden="true"></div>
+        <div class="globe-ring ring-eq" aria-hidden="true"></div>
+        <div class="globe-ring ring-mer" aria-hidden="true"></div>
+      </div>
+      <p class="globe-detail" id="globeDetail" aria-live="polite">Drag to spin — tap a skill to see where I use it.</p>
+    </div>
     <div class="card skill-card reveal" style="margin-bottom:14px">
       <h3>CRM Development</h3>
       <p class="hint">My current work at Sopra Steria — developing and customizing CRM solutions.</p>
@@ -2130,6 +2183,177 @@
       }).observe(document.documentElement, {attributes:true, attributeFilter:["data-lang"]});
     }
   }
+})();
+
+/* ---------- 3D skills globe (no library: sphere math + DOM pills) ---------- */
+(function(){
+  var stage = document.getElementById("globeStage");
+  var detail = document.getElementById("globeDetail");
+  if(!stage || !detail) return;
+
+  var SKILLS = [
+    {n:"Salesforce CRM", en:"My daily work at Sopra Steria — developing and customizing CRM solutions.", hi:"Sopra Steria में मेरा रोज़ का काम — CRM सॉल्यूशन बनाना और कस्टमाइज़ करना।"},
+    {n:"Oracle OCOD", en:"Part of my CRM development work at Sopra Steria, alongside Salesforce.", hi:"Salesforce के साथ-साथ Sopra Steria में मेरे CRM डेवलपमेंट काम का हिस्सा।"},
+    {n:"CRM Development", en:"Configuration, customization and business-process automation for real users.", hi:"असली यूज़र्स के लिए कॉन्फ़िगरेशन, कस्टमाइज़ेशन और बिज़नेस-प्रोसेस ऑटोमेशन।"},
+    {n:"Java", en:"My core language since BCA — behind my Android apps and projects.", hi:"BCA से मेरी मुख्य भाषा — मेरे Android ऐप्स और प्रोजेक्ट्स के पीछे।"},
+    {n:"SQL", en:"Oracle-certified — querying and managing data with confidence.", hi:"Oracle-सर्टिफ़ाइड — डेटा को आत्मविश्वास से क्वेरी और मैनेज करना।"},
+    {n:"MySQL", en:"The database behind my projects and coursework.", hi:"मेरे प्रोजेक्ट्स और कोर्सवर्क के पीछे का डेटाबेस।"},
+    {n:"HTML", en:"Structure for the web — including this very portfolio.", hi:"वेब की संरचना — इस पोर्टफोलियो समेत।"},
+    {n:"CSS", en:"Clean, responsive, mobile-first styling.", hi:"साफ़, रिस्पॉन्सिव, मोबाइल-फ़र्स्ट स्टाइलिंग।"},
+    {n:"JavaScript", en:"Interactivity on the web — this globe included.", hi:"वेब पर इंटरैक्टिविटी — यह ग्लोब समेत।"},
+    {n:"Android Studio", en:"Where I built the Student Attendance app and the ATM Face ID project.", hi:"जहाँ मैंने Student Attendance ऐप और ATM Face ID प्रोजेक्ट बनाया।"},
+    {n:"Power Automate", en:"Making repetitive business work run itself.", hi:"दोहराव वाले बिज़नेस काम को अपने-आप चलाना।"},
+    {n:"Application Support", en:"BharatPe process at Cogent — login, transaction and KYC issues, resolved end to end.", hi:"Cogent में BharatPe प्रोसेस — लॉगिन, ट्रांज़ैक्शन और KYC समस्याएँ, शुरू से अंत तक हल।"}
+  ];
+  var HINT = {
+    en:"Drag to spin — tap a skill to see where I use it.",
+    hi:"घुमाने के लिए ड्रैग करें — किसी कौशल पर टैप करके देखें कि मैं उसे कहाँ इस्तेमाल करता हूँ।"
+  };
+  function lang(){ return document.documentElement.getAttribute("data-lang") === "hi" ? "hi" : "en"; }
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  /* Even spread over a sphere (Fibonacci lattice) */
+  var N = SKILLS.length, pts = [], GA = Math.PI * (3 - Math.sqrt(5));
+  for(var i = 0; i < N; i++){
+    var y = 1 - ((i + 0.5) / N) * 2;
+    var r = Math.sqrt(Math.max(0, 1 - y * y));
+    var th = GA * i;
+    pts.push({x: Math.cos(th) * r, y: y, z: Math.sin(th) * r});
+  }
+
+  var els = [], selected = -1;
+  SKILLS.forEach(function(s, idx){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "globe-skill";
+    b.textContent = s.n;
+    b.addEventListener("click", function(){
+      if(suppressClick) return;
+      select(selected === idx ? -1 : idx);
+    });
+    stage.appendChild(b);
+    els.push(b);
+  });
+
+  function renderDetail(){
+    var l = lang();
+    detail.innerHTML = "";
+    var wrap = document.createElement("span");
+    wrap.className = "swap";
+    if(selected < 0){
+      wrap.textContent = HINT[l];
+    } else {
+      var b = document.createElement("b");
+      b.textContent = SKILLS[selected].n;
+      wrap.appendChild(b);
+      wrap.appendChild(document.createTextNode(" — " + SKILLS[selected][l]));
+    }
+    detail.appendChild(wrap);
+  }
+  function select(idx){
+    selected = idx;
+    els.forEach(function(el, i){ el.classList.toggle("on", i === selected); });
+    renderDetail();
+  }
+  renderDetail();
+  if("MutationObserver" in window){
+    new MutationObserver(renderDetail).observe(document.documentElement,
+      {attributes:true, attributeFilter:["data-lang"]});
+  }
+
+  var W = 0, H = 0, R = 100;
+  function measure(){
+    W = stage.clientWidth; H = stage.clientHeight;
+    R = Math.max(78, Math.min(W, H) / 2 - (W < 480 ? 66 : 48));
+  }
+  measure();
+  window.addEventListener("resize", function(){ measure(); render(); }, {passive:true});
+
+  var angleY = 0.7, angleX = 0.32, tilt = 0.32;
+  var AUTO = reduced ? 0 : 0.14; /* rad/s, slow drift */
+  var velY = AUTO, dragging = false, hovering = false;
+  var lastX = 0, lastY = 0, lastT = 0, moved = 0, velTrack = 0;
+  var suppressClick = false;
+
+  function render(){
+    var cy = Math.cos(angleY), sy = Math.sin(angleY);
+    var cx = Math.cos(angleX), sx = Math.sin(angleX);
+    for(var i = 0; i < N; i++){
+      var p = pts[i];
+      var x1 = p.x * cy + p.z * sy;
+      var z1 = -p.x * sy + p.z * cy;
+      var y2 = p.y * cx - z1 * sx;
+      var z2 = p.y * sx + z1 * cx; /* +z toward viewer */
+      var f = 1 + 0.12 * z2;
+      var px = W / 2 + x1 * R * f;
+      var py = H / 2 + y2 * R * f;
+      var t = (z2 + 1) / 2;
+      var scale = 0.6 + 0.52 * t;
+      var op = 0.25 + 0.75 * Math.pow(t, 1.3);
+      if(i === selected) op = Math.max(op, 0.92);
+      var el = els[i];
+      el.style.transform = "translate(" + px.toFixed(1) + "px," + py.toFixed(1) +
+        "px) scale(" + scale.toFixed(3) + ") translate(-50%,-50%)";
+      el.style.opacity = op.toFixed(3);
+      el.style.zIndex = 100 + Math.round(z2 * 50);
+      el.style.pointerEvents = z2 > -0.25 ? "auto" : "none";
+      var front = z2 > 0.5;
+      if(front !== el._front){ el._front = front; el.classList.toggle("front", front); }
+    }
+  }
+
+  var visible = true, rafId = 0, prevT = 0;
+  function frame(now){
+    rafId = requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - prevT) / 1000 || 0.016);
+    prevT = now;
+    if(!visible || document.hidden) return;
+    if(!dragging){
+      var target = (hovering || reduced) ? 0 : AUTO;
+      velY += (target - velY) * Math.min(1, dt * 0.7);
+      angleY += velY * dt;
+      angleX += (tilt - angleX) * Math.min(1, dt * 6);
+    }
+    render();
+  }
+  render();
+  rafId = requestAnimationFrame(frame);
+  if("IntersectionObserver" in window){
+    new IntersectionObserver(function(entries){
+      visible = entries[0].isIntersecting;
+    }, {rootMargin:"160px"}).observe(stage);
+  }
+
+  stage.addEventListener("pointerdown", function(e){
+    dragging = true; moved = 0; velTrack = 0;
+    lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
+  });
+  window.addEventListener("pointermove", function(e){
+    if(!dragging) return;
+    var now = performance.now();
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    var dt = Math.max(1, now - lastT) / 1000;
+    lastX = e.clientX; lastY = e.clientY; lastT = now;
+    moved += Math.abs(dx) + Math.abs(dy);
+    angleY += dx * 0.0052;
+    tilt = Math.max(-0.15, Math.min(0.85, tilt + dy * 0.0032));
+    angleX = tilt;
+    velTrack = velTrack * 0.65 + (dx * 0.0052 / dt) * 0.35;
+    render();
+  }, {passive:true});
+  function endDrag(){
+    if(!dragging) return;
+    dragging = false;
+    velY = Math.max(-3.2, Math.min(3.2, velTrack));
+    if(moved > 8){
+      suppressClick = true;
+      setTimeout(function(){ suppressClick = false; }, 80);
+    }
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+  stage.addEventListener("mouseenter", function(){ hovering = true; });
+  stage.addEventListener("mouseleave", function(){ hovering = false; });
 })();
 </script>
 </body>
